@@ -1,5 +1,6 @@
 import os
 from dataclasses import dataclass
+from typing import Literal
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -16,6 +17,13 @@ class Settings:
     max_upload_mb: int
     allowed_origins: list[str]
     request_timeout_seconds: int
+    ai_provider: Literal["ollama", "bedrock"] = "ollama"
+    ollama_model_id: str = "llama3.2:3b"
+    ollama_host: str = "http://localhost:11434"
+
+    @property
+    def active_model_id(self):
+        return self.ollama_model_id if self.ai_provider == "ollama" else self.bedrock_model_id
 
 
 def get_settings() -> Settings:
@@ -24,10 +32,16 @@ def get_settings() -> Settings:
     )
     origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
     profile = os.getenv("AWS_PROFILE") or None
+    provider = os.getenv("AI_PROVIDER", "ollama").strip().lower()
+    if provider not in {"ollama", "bedrock"}:
+        raise ValueError("AI_PROVIDER must be either 'ollama' or 'bedrock'.")
 
     return Settings(
-        aws_region=os.getenv("AWS_REGION", "us-east-1"),
+        aws_region=os.getenv("AWS_REGION", "ap-south-1"),
         aws_profile=profile,
+        ai_provider=provider,
+        ollama_model_id=os.getenv("OLLAMA_MODEL_ID", "llama3.2:3b"),
+        ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         bedrock_model_id=os.getenv(
             "BEDROCK_MODEL_ID", "anthropic.claude-3-5-sonnet-20241022-v2:0"
         ),

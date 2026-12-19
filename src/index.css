@@ -1,3 +1,11 @@
+@import "@fontsource/manrope/latin-400.css";
+@import "@fontsource/manrope/latin-500.css";
+@import "@fontsource/manrope/latin-600.css";
+@import "@fontsource/manrope/latin-700.css";
+@import "@fontsource/manrope/latin-800.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
 @import "tailwindcss";
 
 @theme {
@@ -10,8 +18,8 @@
   --color-saffron: #D6A455;
   --color-border-warm: #D8C7AE;
 
-  --font-serif: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-serif: "Manrope", "Inter", system-ui, sans-serif;
+  --font-sans: "Manrope", "Inter", system-ui, sans-serif;
   --font-hand: "Caveat", cursive;
 }
 
@@ -21,10 +29,66 @@
     background-color: #F6EEDF;
     color: #302017;
     font-family: var(--font-sans);
+    font-size: 18px;
   }
 
   h1, h2, h3, h4, .font-serif {
     font-family: var(--font-serif);
+    letter-spacing: -0.025em;
+  }
+
+  h1 {
+    font-size: clamp(42px, 5vw, 48px);
+    line-height: 1.08;
+    font-weight: 800;
+  }
+
+  h2 {
+    font-size: clamp(26px, 3vw, 32px);
+    line-height: 1.18;
+    font-weight: 700;
+  }
+
+  h3 {
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+
+  body {
+    line-height: 1.65;
+  }
+
+  button, input, textarea, select {
+    font-family: var(--font-sans);
+  }
+}
+
+@layer utilities {
+  .font-serif {
+    font-family: "Manrope", "Inter", system-ui, sans-serif !important;
+  }
+
+  .text-xs,
+  .text-sm {
+    font-size: 16px !important;
+  }
+
+  .record-page label {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .record-page input,
+  .record-page textarea,
+  .record-page select {
+    font-size: 18px;
+  }
+
+  .record-page button,
+  .record-page [role="button"] {
+    font-size: 17px;
+    font-weight: 700;
   }
 }
 

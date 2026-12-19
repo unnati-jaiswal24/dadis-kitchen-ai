@@ -1,8 +1,7 @@
 /**
  * API Service Module for Dadi's Kitchen AI (Phase 2).
  *
- * Live mode calls the FastAPI backend (`VITE_API_BASE_URL`, default http://localhost:8000/api)
- * powered by AWS Strands Agents SDK + Amazon Bedrock.
+ * Live mode calls the FastAPI backend (`VITE_API_BASE_URL`, default http://localhost:8000/api).
  *
  * IMPORTANT: Live mode NEVER silently falls back to mock/demo responses on error.
  * Demo mode must be explicitly selected by the user.
@@ -43,7 +42,7 @@ export async function checkBackendHealth() {
 }
 
 /**
- * Live Bedrock: Analyze transcript & generate Andaaz Decoder clarification questions.
+ * Analyze transcript & generate Andaaz Decoder clarification questions.
  */
 export async function analyzeTranscriptLive({ transcript, title, storyteller, region, collection }) {
   return fetchWithTimeout(`${API_BASE_URL}/recipes/analyze`, {
@@ -54,7 +53,7 @@ export async function analyzeTranscriptLive({ transcript, title, storyteller, re
 }
 
 /**
- * Live Bedrock: Generate full structured recipe & verification report using user clarifications.
+ * Generate full structured recipe & verification report using user clarifications.
  */
 export async function generateRecipeLive({
   transcript,
@@ -78,7 +77,7 @@ export async function generateRecipeLive({
   });
 
   return {
-    id: `bedrock-${Date.now()}`,
+    id: `recipe-${Date.now()}`,
     title: data.title,
     subtitle: data.subtitle,
     collection: data.collection,
@@ -112,17 +111,12 @@ export async function generateRecipeLive({
 }
 
 /**
- * Simulated transcription endpoint (Amazon Transcribe integration is Phase 3).
+ * Upload audio to the backend for private S3 storage and local Whisper transcription.
  */
 export async function transcribeAudio(audioBlob, fileName = 'recording.webm') {
-  await delay(700);
-  return {
-    isDemo: true,
-    fileName,
-    transcript:
-      'Kadhai mein thoda sa desi ghee daalein aur andaaze se kati hui gaajar bhunein. Jab tak achhe se bhun jaaye tab tak dheemi aanch par chalate rahein. Phir doodh aur elaichi daal kar dheere dheere gaadha hone tak pakayein.',
-    confidenceNote: 'Simulated demo transcript (Phase 3 will use Amazon Transcribe).',
-  };
+  const form = new FormData();
+  form.append('file', audioBlob, fileName);
+  return fetchWithTimeout(`${API_BASE_URL}/transcribe/local`, { method: 'POST', body: form }, 300000);
 }
 
 /**
@@ -163,7 +157,7 @@ export async function generateRecipeFromTranscript({
     mode: 'demo',
     verificationStatus: 'unverified_demo',
     verificationLabel: 'Demo Mode — Not Verified',
-    verificationSummary: 'Generated in explicit Demo Mode without Amazon Bedrock.',
+    verificationSummary: 'Generated in explicit Sample Mode without an AI provider.',
     verificationIssues: [],
     transcript,
     ingredients: [
@@ -174,7 +168,7 @@ export async function generateRecipeFromTranscript({
       sentences.length > 0
         ? sentences.map((sentence, idx) => ({ title: `Step ${idx + 1}`, instruction: `${sentence}.` }))
         : [{ title: 'Prepare ingredients', instruction: 'Review transcript and add cooking steps.' }],
-    tips: ['Demo Mode does not call Amazon Bedrock. Switch to Live Mode when AWS is configured.'],
+    tips: ['Sample Mode does not call an AI provider.'],
     andaazClarifications: clarifications.map((c) => ({
       phrase: c.phrase,
       question: c.question,

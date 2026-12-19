@@ -33,10 +33,10 @@ export default function HomePage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                to="/explore"
+                to="/vault"
                 className="inline-flex items-center gap-2 border-b border-[#302017]/50 pb-1 text-sm font-medium text-[#302017] transition-colors hover:border-[#A94E30] hover:text-[#A94E30]"
               >
-                Explore India
+                Open Family Cookbook
               </Link>
             </div>
           </div>
