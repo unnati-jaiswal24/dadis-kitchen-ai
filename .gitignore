@@ -8,6 +8,12 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+.env
+.env.*
+!.env.example
+!**/.env.example
+.venv
+venv
 dist
 dist-ssr
 *.local

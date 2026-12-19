@@ -5,7 +5,6 @@ import HomePage from './pages/HomePage';
 import RecordPage from './pages/RecordPage';
 import RecipeResultPage from './pages/RecipeResultPage';
 import VaultPage from './pages/VaultPage';
-import ExploreIndiaPage from './pages/ExploreIndiaPage';
 
 export default function App() {
   return (
@@ -18,7 +17,7 @@ export default function App() {
             <Route path="/record" element={<RecordPage />} />
             <Route path="/recipe/:id" element={<RecipeResultPage />} />
             <Route path="/vault" element={<VaultPage />} />
-            <Route path="/explore" element={<ExploreIndiaPage />} />
+            <Route path="/explore" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

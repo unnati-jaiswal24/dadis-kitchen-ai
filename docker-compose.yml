@@ -1,0 +1,45 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["sleep 3; ollama pull llama3.2:3b"]
+    environment:
+      OLLAMA_HOST: ollama:11434
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      - ollama
+    environment:
+      AI_PROVIDER: ollama
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL_ID: llama3.2:3b
+      AWS_REGION: ap-south-1
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-dadis-kitchen-audio-1797657569}
+      DYNAMODB_TABLE_NAME: ${DYNAMODB_TABLE_NAME:-dadis-kitchen-recipes}
+      ALLOWED_ORIGINS: http://localhost
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:80:80"
+
+volumes:
+  ollama-data:

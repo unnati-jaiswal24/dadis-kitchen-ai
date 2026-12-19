@@ -37,6 +37,8 @@ export default function RecordPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [audioUrl, setAudioUrl] = useState(null);
+  const [recordedBlob, setRecordedBlob] = useState(null);
+  const [recordedAudioSource, setRecordedAudioSource] = useState('');
   const [fileName, setFileName] = useState('');
   const [recordError, setRecordError] = useState('');
   const [apiError, setApiError] = useState('');
@@ -54,6 +56,7 @@ export default function RecordPage() {
   const [questions, setQuestions] = useState([]);
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [andaazAnswers, setAndaazAnswers] = useState({});
+  const [analysisData, setAnalysisData] = useState(null);
 
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
@@ -73,11 +76,14 @@ export default function RecordPage() {
     };
   }, []);
 
-  const runSimulatedTranscription = async (blob, name) => {
+  const transcribeRecording = async (blob, name) => {
     setTranscribing(true);
+    setApiError('');
     try {
       const res = await transcribeAudio(blob, name);
-      setTranscript((prev) => (prev.trim() ? prev : res.transcript));
+      setTranscript(res.transcript || '');
+    } catch (err) {
+      setApiError(err.message || 'Transcription failed. You can retry by uploading the audio again or type the transcript.');
     } finally {
       setTranscribing(false);
     }
@@ -85,6 +91,11 @@ export default function RecordPage() {
 
   const startRecording = async () => {
     setRecordError('');
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    setAudioUrl(null);
+    setFileName('');
+    setRecordedBlob(null);
+    setRecordedAudioSource('');
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setRecordError(
@@ -104,10 +115,11 @@ export default function RecordPage() {
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
         const url = URL.createObjectURL(blob);
+        setRecordedBlob(blob);
+        setRecordedAudioSource('recording');
         setAudioUrl(url);
         setFileName('voice-recording.webm');
         stream.getTracks().forEach((track) => track.stop());
-        runSimulatedTranscription(blob, 'voice-recording.webm');
       };
 
       mediaRecorderRef.current = recorder;
@@ -140,22 +152,27 @@ export default function RecordPage() {
     const file = event.target.files?.[0];
     if (!file) return;
     setRecordError('');
+    setRecordedBlob(null);
+    setRecordedAudioSource('upload');
     const url = URL.createObjectURL(file);
     setAudioUrl(url);
     setFileName(file.name);
     setDuration(0);
-    runSimulatedTranscription(file, file.name);
+    transcribeRecording(file, file.name);
   };
 
   const clearAudio = () => {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     setAudioUrl(null);
+    setRecordedBlob(null);
+    setRecordedAudioSource('');
     setFileName('');
     setDuration(0);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (event) => {
+    if (event?.preventDefault) event.preventDefault();
     setApiError('');
     if (!transcript.trim() || transcript.trim().length < 10) {
       setApiError('Please provide at least a short recipe transcript before analyzing.');
@@ -177,12 +194,11 @@ export default function RecordPage() {
         region,
         collection,
       });
+      setAnalysisData(res);
       setQuestions(res.clarification_questions || []);
       setHasAnalyzed(true);
     } catch (err) {
-      setApiError(
-        'Recipe creation is temporarily unavailable. Please try again later.'
-      );
+      setApiError(err.message || 'Recipe analysis failed. Check that the backend and selected model are running, then retry.');
     } finally {
       setAnalyzing(false);
     }
@@ -232,16 +248,14 @@ export default function RecordPage() {
       addRecipeToVault(recipe);
       navigate(`/recipe/${recipe.id}`);
     } catch (err) {
-      setApiError(
-        'Recipe creation is temporarily unavailable. Please try again later.'
-      );
+      setApiError(err.message || 'Recipe generation failed. Check that the backend and selected model are running, then retry.');
     } finally {
       setGenerating(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-14 lg:px-8 lg:py-20">
+    <div className="record-page mx-auto max-w-4xl px-6 py-14 lg:px-8 lg:py-20">
       <div className="border-b border-[#EAD8C0] pb-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#78866B]">
@@ -280,29 +294,32 @@ export default function RecordPage() {
           </div>
         </div>
 
-        <h1 className="mt-3 font-serif text-4xl font-medium text-[#38251C] sm:text-5xl">
+        <h1 className="mt-3 text-[42px] font-extrabold leading-[1.08] text-[#38251C] sm:text-[48px]">
           Record a Memory
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#6B5347]">
+        <p className="mt-3 max-w-2xl text-[18px] leading-relaxed text-[#6B5347]">
           Record or upload a voice note, review the written story, share a little more detail on measurements, and save it to your Family Cookbook.
         </p>
 
-        {mode === 'live' && backendStatus && !backendStatus.bedrock_configured && (
+        {mode === 'live' && backendStatus && backendStatus.ai_provider === 'bedrock' && !backendStatus.bedrock_configured && (
           <p className="mt-3 text-xs text-[#9A4829]">
             Recipe creation is temporarily unavailable.
           </p>
         )}
       </div>
 
-      <form onSubmit={handleGenerate} className="mt-10 space-y-10">
+      <form
+        onSubmit={(event) => handleGenerate(event)}
+        className="mt-10 space-y-10"
+      >
         {/* Audio Recorder & Upload Card */}
         <section className="rounded-2xl border border-[#EAD8C0] bg-[#FFF8EE] p-6 sm:p-8">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="font-serif text-2xl font-medium text-[#38251C]">
+              <h2 className="text-[28px] font-bold text-[#38251C]">
                 1. In Her Own Voice
               </h2>
-              <p className="mt-1 text-xs text-[#6B5347]">
+              <p className="mt-1 text-[16px] text-[#6B5347]">
                 Record a fresh memory or upload a voice note saved on your device.
               </p>
             </div>
@@ -359,6 +376,22 @@ export default function RecordPage() {
                 Remove audio
               </button>
             )}
+
+            {recordedAudioSource === 'recording' && recordedBlob && (
+              <button
+                type="button"
+                onClick={() => transcribeRecording(recordedBlob, 'voice-recording.webm')}
+                disabled={transcribing}
+                className="inline-flex items-center gap-2 rounded-full bg-[#78866B] px-6 py-3 text-sm font-medium text-[#FFF8EE] transition-colors hover:bg-[#657057] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {transcribing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Mic className="h-4 w-4" />
+                )}
+                {transcribing ? 'Transcribing...' : 'Transcribe Recording'}
+              </button>
+            )}
           </div>
 
           {recordError && (
@@ -379,14 +412,14 @@ export default function RecordPage() {
           {transcribing && (
             <div className="mt-4 flex items-center gap-2 text-xs text-[#78866B]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Preparing simulated transcript...</span>
+                <span>Saving audio and transcribing locally...</span>
             </div>
           )}
         </section>
 
         {/* Recipe Details & Editable Transcript */}
         <section className="rounded-2xl border border-[#EAD8C0] bg-[#FFF8EE] p-6 sm:p-8">
-          <h2 className="font-serif text-2xl font-medium text-[#38251C]">
+          <h2 className="text-[28px] font-bold text-[#38251C]">
             2. Recipe Details &amp; Transcript
           </h2>
 
@@ -459,7 +492,7 @@ export default function RecordPage() {
           <div className="mt-5 flex justify-end">
             <button
               type="button"
-              onClick={handleAnalyze}
+              onClick={(event) => handleAnalyze(event)}
               disabled={analyzing || !transcript.trim()}
               className="inline-flex items-center gap-2 rounded-full border border-[#38251C] px-6 py-2.5 text-sm font-medium text-[#38251C] transition-colors hover:bg-[#38251C] hover:text-[#FFF8EE] disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -477,6 +510,40 @@ export default function RecordPage() {
             </button>
           </div>
         </section>
+
+        {analysisData && (
+          <section className="rounded-2xl border border-[#EAD8C0] bg-[#FFF8EE] p-6 sm:p-8">
+            <h2 className="text-[28px] font-bold text-[#38251C]">Reviewed Recipe Details</h2>
+            <div className="mt-5 grid gap-6 md:grid-cols-2">
+              <div>
+                <h3 className="text-lg font-semibold text-[#38251C]">Ingredients</h3>
+                <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#6B5347]">
+                  {(analysisData.ingredients || []).map((ingredient, index) => (
+                    <li key={`${ingredient.item}-${index}`}>
+                      {ingredient.item} — {ingredient.amount || 'unspecified'}
+                    </li>
+                  ))}
+                  {(analysisData.ingredients || []).length === 0 && (
+                    <li>No ingredients returned.</li>
+                  )}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-[#38251C]">Cooking Steps</h3>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#6B5347]">
+                  {(analysisData.steps || []).map((step, index) => (
+                    <li key={`${step.title}-${index}`}>
+                      {step.title ? `${step.title}: ` : ''}{step.instruction}
+                    </li>
+                  ))}
+                  {(analysisData.steps || []).length === 0 && (
+                    <li>No cooking steps returned.</li>
+                  )}
+                </ol>
+              </div>
+            </div>
+          </section>
+        )}
 
         {apiError && (
           <div className="flex items-start gap-3 rounded-2xl border border-[#B85C38]/40 bg-[#B85C38]/10 px-5 py-4 text-sm text-[#38251C]">

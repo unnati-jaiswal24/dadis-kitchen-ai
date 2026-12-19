@@ -6,13 +6,57 @@ Never fabricates transcript text or word-level timestamps.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
 from ..config import Settings
 
 SUPPORTED_LANGUAGE_OPTIONS = ["hi-IN", "en-IN", "en-US"]
+LOCAL_AUDIO_TYPES = {
+    "audio/webm", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav",
+    "audio/mp4", "audio/m4a", "audio/ogg", "audio/flac", "video/webm",
+}
+
+
+def transcribe_local_audio(data: bytes, filename: str, content_type: str, max_upload_mb: int) -> dict[str, Any]:
+    """Transcribe an uploaded recording locally with multilingual faster-whisper."""
+    if content_type not in LOCAL_AUDIO_TYPES:
+        raise ValueError("Unsupported audio format. Upload WEBM, MP3, WAV, M4A, OGG, or FLAC audio.")
+    if not data:
+        raise ValueError("Uploaded audio is empty.")
+    if len(data) > max_upload_mb * 1024 * 1024:
+        raise ValueError(f"Audio exceeds the {max_upload_mb} MB upload limit.")
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise RuntimeError("Local transcription is unavailable. Install backend requirements, including faster-whisper.") from exc
+
+    model_name = os.getenv("WHISPER_MODEL", "small")
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    suffix = Path(filename or "recording.webm").suffix[:10] or ".audio"
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
+            temp_file.write(data)
+            temp_path = temp_file.name
+        segments, info = model.transcribe(temp_path, language=None, task="transcribe", vad_filter=True)
+        transcript = " ".join(segment.text.strip() for segment in segments).strip()
+        if not transcript:
+            raise ValueError("No speech was detected. Try a clearer or longer recording.")
+        return {
+            "transcript": transcript,
+            "language": info.language,
+            "language_probability": info.language_probability,
+            "provider": "faster-whisper",
+            "model_id": model_name,
+        }
+    finally:
+        if temp_path:
+            Path(temp_path).unlink(missing_ok=True)
 
 
 def _get_transcribe_client(settings: Settings):

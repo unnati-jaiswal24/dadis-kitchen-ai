@@ -25,7 +25,7 @@ from .services.dynamodb_service import (
     update_recipe_item,
 )
 from .services.s3_service import generate_presigned_get_url, upload_private_media
-from .services.transcribe_service import get_transcription_status, start_transcription_job
+from .services.transcribe_service import get_transcription_status, start_transcription_job, transcribe_local_audio
 
 settings = get_settings()
 
@@ -79,6 +79,8 @@ async def health() -> dict[str, Any]:
         "service": "dadis-kitchen-ai-backend",
         "aws_region": settings.aws_region,
         "bedrock_model_id": settings.bedrock_model_id,
+        "ai_provider": settings.ai_provider,
+        "active_model_id": settings.active_model_id,
         "strands_installed": strands_ok,
         "credentials_found": creds_ok,
         "bedrock_configured": bedrock_configured,
@@ -134,7 +136,7 @@ async def analyze_recipe(payload: AnalyzeRequest) -> AnalyzeResponse:
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Amazon Bedrock analysis failed: {exc}") from exc
+        raise HTTPException(status_code=503, detail=f"{settings.ai_provider} analysis failed: {exc}") from exc
 
 
 @app.post("/api/recipes/generate", response_model=GenerateResponse)
@@ -170,7 +172,7 @@ async def generate_recipe_endpoint(payload: GenerateRequest) -> GenerateResponse
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Amazon Bedrock generation failed: {exc}") from exc
+        raise HTTPException(status_code=503, detail=f"{settings.ai_provider} generation failed: {exc}") from exc
 
 
 # --- Amazon S3 Media Endpoints ---
@@ -232,6 +234,33 @@ async def transcribe_start(payload: TranscribeStartRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Failed to start transcription job: {exc}") from exc
+
+
+@app.post("/api/transcribe/local")
+async def transcribe_local(file: UploadFile = File(...)) -> dict[str, Any]:
+    try:
+        data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+        if settings.s3_bucket_name:
+            upload_private_media(
+                settings, io.BytesIO(data), file.filename or "recording",
+                file.content_type or "application/octet-stream", len(data), prefix="audio",
+            )
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            partial(
+                transcribe_local_audio, data, file.filename or "recording",
+                file.content_type or "application/octet-stream", settings.max_upload_mb,
+            ),
+        )
+        result["audio_stored_in_s3"] = bool(settings.s3_bucket_name)
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Local transcription failed: {exc}") from exc
 
 
 @app.get("/api/transcribe/{job_name}")

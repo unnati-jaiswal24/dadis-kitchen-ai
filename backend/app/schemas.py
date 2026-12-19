@@ -1,8 +1,17 @@
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ExtractedIngredient(BaseModel):
+    @field_validator("amount", mode="before")
+    @classmethod
+    def normalize_amount(cls, value):
+        if value is None:
+            return "unspecified"
+        if isinstance(value, str) and not value.strip():
+            return "unspecified"
+        return value
+
     item: str = Field(..., description="Ingredient name")
     amount: str = Field(
         default="unspecified",
@@ -12,15 +21,29 @@ class ExtractedIngredient(BaseModel):
     source_excerpt: str = Field(
         default="", description="Exact quote from the source transcript"
     )
+    source_start: Optional[int] = Field(default=None, ge=0)
+    source_end: Optional[int] = Field(default=None, ge=0)
     is_ambiguous: bool = Field(
         default=False, description="True if the amount or descriptor is intuitive/imprecise"
     )
 
 
 class ExtractedStep(BaseModel):
-    title: str
+    title: str = "Cooking step"
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def normalize_title(cls, value):
+        if value is None:
+            return "Cooking step"
+        if isinstance(value, str) and not value.strip():
+            return "Cooking step"
+        return value
+
     instruction: str
     source_excerpt: str = ""
+    source_start: Optional[int] = Field(default=None, ge=0)
+    source_end: Optional[int] = Field(default=None, ge=0)
     is_ambiguous: bool = False
 
 
@@ -40,6 +63,9 @@ class CulturalNote(BaseModel):
     category: Literal["technique", "memory", "sensory_cue", "context"]
     content: str
     source_excerpt: str = ""
+    source_start: Optional[int] = Field(default=None, ge=0)
+    source_end: Optional[int] = Field(default=None, ge=0)
+    provenance: Literal["transcript_supported", "ai_suggestion"] = "transcript_supported"
 
 
 class VerificationIssue(BaseModel):
@@ -65,7 +91,7 @@ class AnalyzeRequest(BaseModel):
 
 
 class AnalyzeResponse(BaseModel):
-    mode: Literal["live_bedrock"] = "live_bedrock"
+    mode: Literal["live_bedrock", "live_ollama"] = "live_bedrock"
     model_id: str
     aws_region: str
     ingredients: list[ExtractedIngredient]
@@ -73,6 +99,7 @@ class AnalyzeResponse(BaseModel):
     clarification_questions: list[ClarificationQuestion]
     cultural_notes: list[CulturalNote]
     unresolved_ambiguities: list[str] = Field(default_factory=list)
+    verification: Optional[VerificationResult] = None
 
 
 class ClarificationAnswer(BaseModel):
@@ -92,7 +119,7 @@ class GenerateRequest(BaseModel):
 
 
 class GenerateResponse(BaseModel):
-    mode: Literal["live_bedrock"] = "live_bedrock"
+    mode: Literal["live_bedrock", "live_ollama"] = "live_bedrock"
     model_id: str
     aws_region: str
     title: str
