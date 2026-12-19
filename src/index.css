@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --color-parchment: #F6EEDF;
+  --color-terracotta: #A94E30;
+  --color-terracotta-dark: #8C3D23;
+  --color-espresso: #302017;
+  --color-espresso-muted: #5A463B;
+  --color-olive: #687352;
+  --color-saffron: #D6A455;
+  --color-border-warm: #D8C7AE;
+
+  --font-serif: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-hand: "Caveat", cursive;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F6EEDF;
+    color: #302017;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, .font-serif {
+    font-family: var(--font-serif);
+  }
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+}
+
+/* Subtle cotton-paper grain texture for editorial backgrounds */
+.paper-texture {
+  background-color: #EFE4D0;
+  background-image:
+    radial-gradient(rgba(48, 32, 23, 0.032) 1px, transparent 0),
+    radial-gradient(rgba(169, 78, 48, 0.025) 1px, transparent 0);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}
+
+/* Delicate Indian block-print inspired horizontal divider border */
+.block-print-border {
+  height: 10px;
+  width: 100%;
+  background-repeat: repeat-x;
+  background-size: 28px 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Cpath d='M14 1L18 5L14 9L10 5Z' fill='none' stroke='%23A94E30' stroke-opacity='0.38' stroke-width='0.9'/%3E%3Ccircle cx='14' cy='5' r='1.1' fill='%23D6A455' fill-opacity='0.7'/%3E%3Ccircle cx='0' cy='5' r='0.9' fill='%23687352' fill-opacity='0.45'/%3E%3Ccircle cx='28' cy='5' r='0.9' fill='%23687352' fill-opacity='0.45'/%3E%3C/svg%3E");
+}
+
+/* Restrained editorial entrance animations */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.7s ease-out both;
+}
+
+.animate-fade-up-delay {
+  animation: fadeUp 0.7s ease-out 0.16s both;
+}
+
+/* Full-width seamless marquee ribbon */
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-wrapper:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 36s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-up-delay,
+  .animate-record-pulse {
+    animation: none;
+  }
+  .marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+    justify-content: center;
+  }
+}
+
+@keyframes recordPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+}
+
+.animate-record-pulse {
+  animation: recordPulse 1.4s ease-in-out infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F6EEDF;
+}
+::-webkit-scrollbar-thumb {
+  background: #D8C7AE;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A94E30;
+}
