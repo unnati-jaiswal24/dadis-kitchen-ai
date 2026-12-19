@@ -17,12 +17,16 @@ export default function IndiaAtlas({
   selectedDestination,
   onSelectDestination,
   resetCounter = 0,
+  flightActive = false,
+  journeyId = 0,
+  onArrive,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const loadedRef = useRef(false);
   const markersRef = useRef([]);
-  const lastCoordRef = useRef(INDIA_VIEW.center);
+  const onArriveRef = useRef(onArrive);
+  useEffect(() => { onArriveRef.current = onArrive; }, [onArrive]);
   const [webglError, setWebglError] = useState(false);
 
   const reducedMotion =
@@ -120,6 +124,9 @@ export default function IndiaAtlas({
       });
 
       mapRef.current = map;
+      const observer = new ResizeObserver(() => map.resize());
+      observer.observe(containerRef.current);
+      map.once('remove', () => observer.disconnect());
     } catch {
       setWebglError(true);
     }
@@ -180,41 +187,61 @@ export default function IndiaAtlas({
     });
   }, [destinations, selectedDestination, onSelectDestination]);
 
-  // Continuous camera flight from current position -> selected destination
+  // Synchronize the sequence with the actual camera, including pause and replay.
   useEffect(() => {
+    if (!selectedDestination || !flightActive) return;
+    if (webglError) {
+      onArriveRef.current?.(journeyId);
+      return;
+    }
     const map = mapRef.current;
-    if (!map || !selectedDestination) return;
-
-    const executeFlight = () => {
-      const fromCoord = lastCoordRef.current;
-      const toCoord = selectedDestination.coordinates;
-
-      const source = map.getSource(ROUTE_SOURCE_ID);
-      if (source) {
-        source.setData(buildGeoJsonArc(fromCoord, toCoord));
+    if (!map) return;
+    let cancelled = false;
+    let frame;
+    const arrived = () => {
+      const center = map.getCenter();
+      const [lng, lat] = selectedDestination.coordinates;
+      if (!cancelled && Math.abs(center.lng - lng) < 0.01 && Math.abs(center.lat - lat) < 0.01) {
+        onArriveRef.current?.(journeyId);
       }
-
+    };
+    const executeFlight = () => {
+      if (cancelled) return;
       map.stop();
+      map.resize();
+      map.dragPan.disable();
+      map.scrollZoom.disable();
+      map.doubleClickZoom.disable();
+      map.touchZoomRotate.disable();
+      const center = map.getCenter();
+      const toCoord = selectedDestination.coordinates;
+      map.getSource(ROUTE_SOURCE_ID)?.setData(buildGeoJsonArc([center.lng, center.lat], toCoord));
+      map.on('moveend', arrived);
       map.flyTo({
         center: toCoord,
-        zoom: selectedDestination.zoom ?? 6.2,
-        pitch: selectedDestination.pitch ?? 40,
-        bearing: selectedDestination.bearing ?? 0,
-        speed: 0.72,
-        curve: 1.35,
-        duration: reducedMotion ? 0 : 2800,
-        essential: true,
+        zoom: 6.8,
+        pitch: reducedMotion ? 0 : 35,
+        bearing: reducedMotion ? 0 : selectedDestination.bearing ?? 0,
+        curve: 1.4,
+        duration: reducedMotion ? 0 : 3200,
       });
-
-      lastCoordRef.current = toCoord;
+      if (reducedMotion) arrived();
     };
-
-    if (loadedRef.current) {
-      executeFlight();
-    } else {
-      map.once('load', executeFlight);
-    }
-  }, [selectedDestination, reducedMotion]);
+    const schedule = () => { frame = requestAnimationFrame(executeFlight); };
+    if (loadedRef.current) schedule();
+    else map.once('load', schedule);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      map.off('load', schedule);
+      map.off('moveend', arrived);
+      map.stop();
+      map.dragPan.enable();
+      map.scrollZoom.enable();
+      map.doubleClickZoom.enable();
+      map.touchZoomRotate.enable();
+    };
+  }, [selectedDestination, flightActive, journeyId, reducedMotion, webglError]);
 
   // Reset to full India view
   useEffect(() => {
@@ -237,7 +264,6 @@ export default function IndiaAtlas({
       essential: true,
     });
 
-    lastCoordRef.current = INDIA_VIEW.center;
   }, [resetCounter, reducedMotion]);
 
   if (webglError) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -20,18 +20,12 @@ export default function ExploreIndiaPage() {
   const [search, setSearch] = useState('');
   const [resetCounter, setResetCounter] = useState(0);
 
-  const timersRef = useRef([]);
+  const [journeyId, setJourneyId] = useState(0);
+  const journeyRef = useRef(0);
 
   const reducedMotion =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const clearTimers = () => {
-    timersRef.current.forEach((id) => clearTimeout(id));
-    timersRef.current = [];
-  };
-
-  useEffect(() => () => clearTimers(), []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -44,55 +38,54 @@ export default function ExploreIndiaPage() {
     );
   }, [search]);
 
-  // Clicking any dish or marker AUTOMATICALLY starts the full-viewport journey
-  const startJourney = (dest) => {
-    clearTimers();
+  const startJourney = useCallback((dest) => {
+    const id = ++journeyRef.current;
+    setJourneyId(id);
     setSelected(dest);
     setIsPlaying(true);
-
-    if (reducedMotion) {
-      setStage('recipe');
-      return;
-    }
-
     setStage('flight');
-    const t1 = setTimeout(() => setStage('arrival'), 3000);
-    const t2 = setTimeout(() => setStage('recipe'), 6200);
-    timersRef.current = [t1, t2];
-  };
+  }, []);
 
-  const pauseOrResume = () => {
-    if (isPlaying) {
-      clearTimers();
+  const onArrive = useCallback((id) => {
+    if (id !== journeyRef.current) return;
+    setStage((current) => current === 'flight' ? (reducedMotion ? 'recipe' : 'arrival') : current);
+    if (reducedMotion) setIsPlaying(false);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (stage !== 'arrival' || !isPlaying) return;
+    const timer = setTimeout(() => {
+      setStage('recipe');
       setIsPlaying(false);
-    } else {
-      setIsPlaying(true);
-      if (stage === 'flight') {
-        const t1 = setTimeout(() => setStage('arrival'), 1800);
-        const t2 = setTimeout(() => setStage('recipe'), 4800);
-        timersRef.current = [t1, t2];
-      } else if (stage === 'arrival') {
-        const t2 = setTimeout(() => setStage('recipe'), 2800);
-        timersRef.current = [t2];
-      }
-    }
-  };
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [stage, isPlaying, journeyId]);
 
   const skipToRecipe = () => {
-    clearTimers();
     setIsPlaying(false);
     setStage('recipe');
   };
 
-  const exitJourney = () => {
-    clearTimers();
+  const exitJourney = useCallback(() => {
+    ++journeyRef.current;
     setIsPlaying(false);
     setStage('idle');
     setSelected(null);
     setResetCounter((c) => c + 1);
-  };
+  }, []);
 
   const inJourney = Boolean(selected) && stage !== 'idle';
+  useEffect(() => {
+    if (!inJourney) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event) => { if (event.key === 'Escape') exitJourney(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [inJourney, exitJourney]);
 
   return (
     <div className="relative flex min-h-[calc(100vh-73px)] flex-col bg-[#F6EEDF] text-[#302017]">
@@ -102,7 +95,7 @@ export default function ExploreIndiaPage() {
           <div className="flex flex-col items-start justify-between gap-4 border-b border-[#D8C7AE] pb-5 md:flex-row md:items-end">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#687352]">
-                Interactive Culinary Atlas · Curated regional associations
+                Explore regional kitchens
               </p>
               <h1 className="mt-2 font-serif text-4xl font-medium text-[#302017] sm:text-5xl">
                 A Taste of India
@@ -145,12 +138,7 @@ export default function ExploreIndiaPage() {
                   onClick={() => startJourney(dest)}
                   className="flex w-full items-center gap-3.5 border border-[#D8C7AE] bg-[#F6EEDF] p-3 text-left transition-colors hover:border-[#A94E30]"
                 >
-                  <img
-                    src={dest.image}
-                    alt={dest.title}
-                    loading="lazy"
-                    className="h-14 w-16 shrink-0 object-cover"
-                  />
+                  {dest.image ? <img src={dest.image} alt="" loading="lazy" className="h-14 w-16 shrink-0 object-cover" /> : <span className="grid h-14 w-16 shrink-0 place-items-center bg-[#EAE0CE] text-[#A94E30]"><ChefHat aria-hidden="true" className="h-6 w-6" /></span>}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 text-[10px] uppercase tracking-[0.16em] text-[#687352]">
                       <MapPin className="h-3 w-3 text-[#A94E30]" />
@@ -181,6 +169,9 @@ export default function ExploreIndiaPage() {
             selectedDestination={selected}
             onSelectDestination={startJourney}
             resetCounter={resetCounter}
+            journeyId={journeyId}
+            flightActive={stage === 'flight' && isPlaying}
+            onArrive={onArrive}
           />
 
           {/* Stage: Flight caption */}
@@ -188,7 +179,7 @@ export default function ExploreIndiaPage() {
             <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-6">
               <div className="animate-fade-up border border-[#D8C7AE] bg-[#F6EEDF]/95 px-7 py-4 text-center shadow-md backdrop-blur-sm">
                 <p className="text-[11px] uppercase tracking-[0.24em] text-[#687352]">
-                  Flying to {selected.state}
+                  {isPlaying ? 'Travelling to' : 'Paused ·'} {selected.state}
                 </p>
                 <p className="font-hand mt-1 text-3xl text-[#A94E30]">
                   {selected.city} — {selected.title}
@@ -197,14 +188,10 @@ export default function ExploreIndiaPage() {
             </div>
           )}
 
-          {/* Stage: Arrival — Editorial city reveal over regional imagery */}
+          {/* Stage: Arrival — Reveal city over the moving atlas */}
           {inJourney && stage === 'arrival' && selected && (
-            <div className="animate-fade-up fixed inset-0 z-20 flex flex-col items-center justify-center bg-[#302017]/55 p-6 text-center backdrop-blur-[2px]">
-              <img
-                src={selected.regionalImage}
-                alt={selected.city}
-                className="absolute inset-0 -z-10 h-full w-full object-cover opacity-80"
-              />
+            <div className="animate-fade-up fixed inset-0 z-20 flex flex-col items-center justify-center bg-[#302017]/40 p-6 text-center">
+              <span className="mb-4 text-sm tabular-nums text-[#F6EEDF]">{selected.coordinates[1].toFixed(4)}° N · {selected.coordinates[0].toFixed(4)}° E</span>
               <p className="text-xs font-medium uppercase tracking-[0.3em] text-[#F6EEDF]">
                 {selected.state}
               </p>
@@ -220,13 +207,9 @@ export default function ExploreIndiaPage() {
           {/* Stage: Recipe Reveal */}
           {inJourney && stage === 'recipe' && selected && (
             <div className="animate-fade-up fixed inset-0 z-20 flex items-center justify-center bg-[#302017]/50 p-6 backdrop-blur-sm">
-              <div className="grid w-full max-w-3xl overflow-hidden border border-[#D8C7AE] bg-[#F6EEDF] shadow-xl md:grid-cols-12">
+              <div className="grid max-h-[78vh] w-full max-w-3xl overflow-y-auto border border-[#D8C7AE] bg-[#F6EEDF] shadow-xl md:grid-cols-12">
                 <div className="md:col-span-5">
-                  <img
-                    src={selected.image}
-                    alt={selected.title}
-                    className="h-64 w-full object-cover md:h-full"
-                  />
+                  {selected.image ? <img src={selected.image} alt={selected.title} className="h-48 w-full object-cover md:h-full" /> : <div className="flex h-32 flex-col items-center justify-center gap-2 bg-[#EAE0CE] text-[#A94E30] md:h-full"><MapPin className="h-8 w-8" /><span className="font-serif text-2xl">{selected.city}</span></div>}
                 </div>
                 <div className="flex flex-col justify-center p-7 md:col-span-7">
                   <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#687352]">
@@ -239,15 +222,15 @@ export default function ExploreIndiaPage() {
                     {selected.story}
                   </p>
                   <p className="mt-3 text-xs text-[#687352]">
-                    {selected.storyteller}
+                    {selected.recipeId ? 'Sample family recipe' : 'Regional dish · family recipe not yet recorded'}
                   </p>
                   <div className="mt-6 flex flex-wrap items-center gap-3">
                     <Link
-                      to={`/recipe/${selected.recipeId}`}
+                      to={selected.recipeId ? `/recipe/${selected.recipeId}` : '/record'}
                       className="inline-flex items-center gap-2 bg-[#A94E30] px-6 py-3 text-sm font-medium text-[#F6EEDF] hover:bg-[#8C3D23]"
                     >
                       <ChefHat className="h-4 w-4" />
-                      Let’s Cook
+                      {selected.recipeId ? 'Let’s Cook' : 'Record your family recipe'}
                     </Link>
                     <button
                       type="button"
@@ -265,15 +248,15 @@ export default function ExploreIndiaPage() {
 
           {/* Persistent unobtrusive journey controls */}
           {inJourney && (
-            <div className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 border border-[#D8C7AE] bg-[#F6EEDF]/95 px-4 py-2 shadow-md backdrop-blur-sm">
-              <button
+            <div className="fixed bottom-4 left-1/2 z-30 flex w-max max-w-[95vw] -translate-x-1/2 items-center gap-2 border border-[#D8C7AE] bg-[#F6EEDF]/95 px-4 py-2 shadow-md backdrop-blur-sm">
+              {stage !== 'recipe' && <button
                 type="button"
-                onClick={pauseOrResume}
+                onClick={() => setIsPlaying((value) => !value)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#302017] hover:text-[#A94E30]"
               >
                 {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 {isPlaying ? 'Pause' : 'Play'}
-              </button>
+              </button>}
               {stage !== 'recipe' && (
                 <button
                   type="button"
